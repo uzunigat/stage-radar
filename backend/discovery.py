@@ -1,5 +1,5 @@
 """Cross-employer sources. Network requests only happen during manual refresh."""
-from employers import specialist
+from .employers import specialist
 import os
 import re
 from urllib.parse import urlencode, urlsplit, parse_qsl
@@ -42,7 +42,7 @@ def market(name,get,job,clean):
             return item
 
     if name=='JobShift':
-        from public_pages import complete
+        from .public_pages import complete
         candidates=[]
         budget=24
         for row in sorted(get(DIRECTORY),key=lambda r:not specialist(r.get('company') or '')):

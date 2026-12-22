@@ -1,6 +1,8 @@
+from backend import taxonomy
 import unittest,tempfile
 from unittest.mock import patch
-import server as s
+from backend import providers as s
+from backend.repository import data
 
 class TestRadar(unittest.TestCase):
     def test_refresh(self):
@@ -24,10 +26,10 @@ class TestRadar(unittest.TestCase):
             if '?' in url:
                 return dict(content=[dict(name='Stage cybersécurité 4 mois',location=dict(city='Puteaux',country='fr'),id='1')],totalFound=1)
             return dict(jobAd=dict(sections=dict(qualifications=dict(text='<p>Linux</p>'))))
-        with patch('web_jobs.check',return_value=[]) as check,patch('web_jobs.search',return_value=[]) as search,tempfile.TemporaryDirectory() as d,patch.object(s,'get',side_effect=fake) as get:
+        with patch('backend.web_jobs.check',return_value=[]) as check,patch('backend.web_jobs.search',return_value=[]) as search,tempfile.TemporaryDirectory() as d,patch.object(s,'get',side_effect=fake) as get:
             path=d+'/test.db'
             events=[]
-            result=s.data(True,path,events.append)
+            result=data(True,path,events.append)
             self.assertCountEqual([e['name'] for e in events],s.sources.keys())
             self.assertFalse(any(row[1] for row in result['status'].values()))
             jobs=result['jobs']
@@ -37,10 +39,10 @@ class TestRadar(unittest.TestCase):
             self.assertEqual(next(j['body'] for j in jobs if j['city']=='Puteaux'),'Linux')
             self.assertFalse(next(j['idf'] for j in jobs if j['city']=='Lyon'))
             get.reset_mock()
-            self.assertEqual(s.data(False,path)['jobs'],jobs)
+            self.assertEqual(data(False,path)['jobs'],jobs)
             get.assert_not_called()
             get.side_effect=check.side_effect=search.side_effect=OSError('offline')
-            self.assertEqual(s.data(True,path)['jobs'],jobs)
+            self.assertEqual(data(True,path)['jobs'],jobs)
     def test_filter(self):
         for title,city in [('CDI Python','Paris'),('Stage commercial','Paris'),('AI Intern 4 mois','London'),('Stage alternance cloud','Paris')]:
             self.assertIsNone(s.job('alan',title,city,'https://example.org',''))
@@ -55,9 +57,10 @@ class TestRadar(unittest.TestCase):
         import io,json
         from unittest.mock import Mock
         handler=Mock(path='/refresh',headers={'X-Radar':'1'},wfile=io.BytesIO())
-        original=s.data
-        with patch('web_jobs.page',side_effect=OSError('offline')),patch.object(s,'get',side_effect=OSError('offline')),patch.object(s,'data',side_effect=lambda refresh,progress: original(refresh,':memory:',progress)):
-            s.Handler.do_POST(handler)
+        import server
+        original=data
+        with patch('backend.web_jobs.page',side_effect=OSError('offline')),patch.object(s,'get',side_effect=OSError('offline')),patch.object(server,'data',side_effect=lambda refresh,progress: original(refresh,':memory:',progress)):
+            server.Handler.do_POST(handler)
         events=[json.loads(line) for line in handler.wfile.getvalue().splitlines()]
         self.assertCountEqual([e['name'] for e in events[:-1]],s.sources)
         self.assertTrue(all(e['error'] for e in events[:-1]))
@@ -73,9 +76,9 @@ class TestRadar(unittest.TestCase):
             path=d+'/test.db'
             item=s.job('alan','AI Intern 4 mois','Paris','https://example.org/a','')
             with patch.object(s,'fetch',return_value=[item]):
-                self.assertTrue(s.data(True,path)['jobs'][0]['fresh'])
-                self.assertTrue(s.data(False,path)['jobs'][0]['fresh'])
-                self.assertFalse(s.data(True,path)['jobs'][0]['fresh'])
+                self.assertTrue(data(True,path)['jobs'][0]['fresh'])
+                self.assertTrue(data(False,path)['jobs'][0]['fresh'])
+                self.assertFalse(data(True,path)['jobs'][0]['fresh'])
 
     def test_strict_duration(self):
         for text in ['Stage de quatre mois','4-month internship','Durée : 3 à 5 mois','Stage 4–6 mois']:
@@ -89,10 +92,10 @@ class TestRadar(unittest.TestCase):
               for i,t in enumerate(['4 months','6 months',''])]
         with tempfile.TemporaryDirectory() as d,patch.object(s,'sources',{'alan':'Ashby'}),patch.object(s,'fetch',return_value=rows):
             events=[]
-            result=s.data(True,d+'/db',events.append)
+            result=data(True,d+'/db',events.append)
             self.assertEqual(events[0]['count'],2)
             self.assertEqual(result['status']['alan'][2],2)
-            self.assertEqual([j['url'] for j in s.data(False,d+'/db')['jobs']],['https://example.org/0','https://example.org/2'])
+            self.assertEqual([j['url'] for j in data(False,d+'/db')['jobs']],['https://example.org/0','https://example.org/2'])
 
     def test_start_date(self):
         for text,expected in [
@@ -104,7 +107,7 @@ class TestRadar(unittest.TestCase):
             ('Début : dès que possible','dès que possible'),
             ('Publié en mai 2026. Candidatures avant le 10/03/2027',None),
             ('Début à définir',None)]:
-            self.assertEqual(s.start_date(text),expected,text)
+            self.assertEqual(taxonomy.start_date(text),expected,text)
 
     def test_pay(self):
         for text,expected in [
@@ -117,10 +120,10 @@ class TestRadar(unittest.TestCase):
             ('Tickets restaurant 10 €/jour',None),
             ('Transport 50 €/mois',None),
             ('Stage de 4 mois',None)]:
-            self.assertEqual(s.remuneration(text),expected,text)
+            self.assertEqual(taxonomy.remuneration(text),expected,text)
 
     def test_rating(self):
-        from ratings import DEC_2026, employer_rating
+        from backend.ratings import DEC_2026, employer_rating
         self.assertTrue(set(DEC_2026)<=set(s.sources))
         self.assertIsNone(employer_rating('unknown'))
         for board in DEC_2026:

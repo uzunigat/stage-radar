@@ -51,7 +51,8 @@ export const orders = {
 };
 export function compare(order) {
   return (a, b) => {
-    if(order==="exact" && !!a.months.length!==!!b.months.length) return a.months.length?-1:1;
+    if (order === "exact" && !!a.months.length !== !!b.months.length)
+      return a.months.length ? -1 : 1;
     const exact = Number(a.months.length > 1) - Number(b.months.length > 1);
     const recent = (b.date || "").localeCompare(a.date || "");
     const primary = {
@@ -77,7 +78,9 @@ export function rank(rows, order) {
   const counts = new Map();
   return sorted
     .map((job) => {
-      const tier = (job.months.length ? 0 : 3) + (order === "recommended" ? priority(job) : 0);
+      const tier =
+        (job.months.length ? 0 : 3) +
+        (order === "recommended" ? priority(job) : 0);
       const key = tier + job.company.toLowerCase().replace(/\W/g, "");
       const position = counts.get(key) || 0;
       counts.set(key, position + 1);

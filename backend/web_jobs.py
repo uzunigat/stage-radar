@@ -5,9 +5,9 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin,urlsplit
 from urllib.error import HTTPError
 from urllib.request import build_opener,Request
-from public_pages import Direct
-from taxonomy import classify
-from leads import LEADS
+from .public_pages import Direct
+from .taxonomy import classify
+from .leads import LEADS
 
 SEARCHES={
     'HelloWork · cyber':'https://www.hellowork.com/fr-fr/emploi/recherche.html?k=stage%20cybers%C3%A9curit%C3%A9&c=Stage',

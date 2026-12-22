@@ -1,8 +1,8 @@
 """Short-lived, manually researched leads. Dates refer to source checks, not deadlines."""
 from datetime import date, timedelta
-from taxonomy import classify,criteria
-from discovery import deduplicate
-from employers import specialist
+from .taxonomy import classify,criteria
+from .discovery import deduplicate
+from .employers import specialist
 
 CHECKED=date(2026,12,22)
 LEADS=[

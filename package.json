@@ -2,9 +2,9 @@
   "name": "stage-radar",
   "private": true,
   "scripts": {
-    "build": "esbuild app.jsx --bundle --minify --outfile=app.js",
+    "build": "esbuild frontend/main.jsx --bundle --minify --outfile=frontend/app.js",
     "dev": "npm run build && python3 server.py",
-    "test": "python3 -m unittest && node --test sort.test.mjs",
+    "test": "python3 -m unittest discover -s tests && node --test tests/*.test.mjs",
     "start": "python3 server.py"
   },
   "dependencies": {

@@ -1,7 +1,8 @@
 import os,tempfile,unittest
 from unittest.mock import patch
-import server as s
-import discovery as d
+from backend import providers as s
+from backend.repository import data
+from backend import discovery as d
 
 class Discovery(unittest.TestCase):
     def test_external(self):
@@ -18,7 +19,7 @@ class Discovery(unittest.TestCase):
                        description='Stage de 6 mois',url='https://example.org/six')])
             raise AssertionError(url)
         with tempfile.TemporaryDirectory() as folder,patch.object(s,'get',side_effect=fake),patch.object(s,'sources',dict.fromkeys(['JobShift','Arbeitnow'],'Multi-employeurs')):
-            r=s.data(True,folder+'/db')
+            r=data(True,folder+'/db')
             self.assertFalse(any(v[1] for v in r['status'].values()))
             self.assertEqual([(j['company'],j['source']) for j in r['jobs']],[('Exemple','JobShift')]*2)
             self.assertCountEqual([j['fourMonths'] for j in r['jobs']],[True,False])
@@ -40,7 +41,7 @@ class Discovery(unittest.TestCase):
         self.assertEqual(d.deduplicate([dict(base,market=True,url='https://other.org/b'),base]),[base])
 
     def test_public_page(self):
-        from public_pages import description,read_page
+        from backend.public_pages import description,read_page
         page='<script type="application/ld+json">{"@graph":[{"@type":"JobPosting","description":"<p>Stage de 4 mois</p>"}]}</script>'
         self.assertEqual(description(page,s.clean),'Stage de 4 mois')
         self.assertEqual(read_page('https://unknown.example/jobs/example',s.clean),'')
@@ -50,28 +51,28 @@ class Discovery(unittest.TestCase):
             item=s.job('JobShift','Stage Python','Paris','https://example.org/details','')
             with patch.object(s,'fetch',return_value=[item]):
                 path=folder+'/db'
-                self.assertFalse(s.data(True,path)['jobs'][0]['fourMonths'])
+                self.assertFalse(data(True,path)['jobs'][0]['fourMonths'])
                 item['body']='La durée du stage est de 6 mois, avec un minimum de 4 mois.'
-                updated=s.data(True,path)['jobs'][0]
+                updated=data(True,path)['jobs'][0]
                 self.assertFalse(updated['fresh'])
                 self.assertTrue(updated['fourMonths'])
                 self.assertEqual(updated['months'],[4,5,6])
-                self.assertFalse(s.data(True,path)['jobs'][0]['fresh'])
+                self.assertFalse(data(True,path)['jobs'][0]['fresh'])
 
     def test_company_priority(self):
-        from employers import specialist,discover
+        from backend.employers import specialist,discover
         self.assertTrue(specialist('Comcyber recrutement'))
         self.assertFalse(specialist('Sopra Steria'))
         rows=[dict(company='New',url='https://jobs.ashbyhq.com/new/123'),dict(company='Other',url='https://other.invalid/new/123')]
         self.assertEqual(list(discover(rows)),[('new','Ashby','New')])
 
     def test_visible_description(self):
-        from public_pages import description
+        from backend.public_pages import description
         self.assertEqual(description('<main>Stage SOC de 4 mois</main>',s.clean),'Stage SOC de 4 mois')
         self.assertEqual(description('<article>Stage IA</article><article>Stage 4 mois</article>',s.clean),'')
 
     def test_external_leads(self):
-        from leads import with_leads,CHECKED,timedelta
+        from backend.leads import with_leads,CHECKED,timedelta
         data=with_leads({'jobs':[]},CHECKED)
         self.assertEqual(len(data['jobs']),3)
         self.assertTrue(all(4 in j['months'] and 'Cybersécurité' in j['labels'] for j in data['jobs']))

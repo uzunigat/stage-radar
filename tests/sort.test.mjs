@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compare, monthly, startKey } from "./sort.mjs";
+import { compare, monthly, startKey } from "../frontend/sort.mjs";
 test("monthly amounts, minimum and missing pay", () => {
   assert.equal(monthly("1 200 € brut par mois"), 1200);
   assert.equal(monthly("800 à 950 € par mois"), 800);
@@ -28,7 +28,7 @@ test("orders", () => {
   for (const order of ["pay", "rating", "recent", "start"])
     assert.ok(compare(order)(a, b) > 0);
 });
-import { rank } from "./sort.mjs";
+import { rank } from "../frontend/sort.mjs";
 test("specialists first, then cyber roles, rotating employers within each tier", () => {
   const rows = ["A", "A", "B", "C", "D"].map((company, i) => ({
     company,
