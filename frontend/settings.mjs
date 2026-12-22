@@ -22,7 +22,7 @@ export function loadSettings() {
   const saved = read("radar-ui");
   return {
     mapOpen: saved.mapOpen ?? false,
-    dark: saved.dark ?? !!read("radar").dark,
+    dark: saved.dark ?? read("radar").dark ?? globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false,
     order: saved.order || "recommended",
     filters: { ...DEFAULT_FILTERS, ...saved.filters },
   };

@@ -94,15 +94,20 @@ export default function App() {
           <strong>
             <i /> StageRadar
           </strong>
-          <button onClick={() => configure({ dark: !dark })}>
-            {dark ? "☀ Clair" : "☾ Sombre"}
-          </button>
+          <div className="themes" role="group" aria-label="Thème">
+            {[false, true].map((night) => (
+              <button
+                key={String(night)}
+                aria-pressed={dark === night}
+                onClick={() => configure({ dark: night })}
+              >
+                {night ? "☾ Sombre" : "☀ Clair"}
+              </button>
+            ))}
+          </div>
         </header>
         <section>
-          <div>
-            <small>FRANCE &nbsp; / &nbsp; TECH</small>
-            <h1>Recherche de stages</h1>
-          </div>
+          <h1>Recherche de stages</h1>
           <div className="offer-actions">
             <AddOffer
               disabled={!tracking.ready || busy}
@@ -143,7 +148,7 @@ export default function App() {
             <button onClick={() => show(3)}>Voir les candidatures</button>
           </p>
         )}
-        <div className="stats">
+        <nav className="stats" aria-label="Suivi des offres">
           {stats.map(([label, index, recent]) => (
             <button
               key={label}
@@ -153,6 +158,7 @@ export default function App() {
                 setFresh(recent);
               }}
             >
+              {label}
               <b>
                 {busy && !jobs.length
                   ? "…"
@@ -160,10 +166,9 @@ export default function App() {
                       (j) => inTab(j, index) && (!recent || j.fresh),
                     ).length}
               </b>
-              {label}
             </button>
           ))}
-        </div>
+        </nav>
         <Filters
           filters={{ ...filters, city: selectedCity }}
           setFilter={setFilter}
@@ -179,8 +184,8 @@ export default function App() {
             select={(city) => setFilter({ city })}
           />
         )}
-        <section>
-          <b>
+        <section className="result-bar">
+          <b aria-live="polite">
             {visible.length} offre{visible.length !== 1 ? "s" : ""}
           </b>
           <select
@@ -232,8 +237,7 @@ export default function App() {
         )}
         {!busy && failed > 0 && (
           <p role="alert">
-            {failed} sources indisponibles. Les offres conservées peuvent être
-            expirées.
+            {failed} {failed === 1 ? "source indisponible" : "sources indisponibles"} · Certaines offres peuvent être expirées.
           </p>
         )}
         {!busy && !visible.length && (

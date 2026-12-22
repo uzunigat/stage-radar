@@ -160,8 +160,8 @@ function Card({ j, p, pressed, onClick }) {
         ) : (
           j.fresh && <em className="new">Nouvelle</em>
         )}
-        {p.star && <em className="range">★ Favori</em>}
-        {p.state && <em className="applied">{p.state}</em>}
+        {p.star && <em className="range" aria-label="Favori" title="Favori">★<span> Favori</span></em>}
+        {p.state ? <em className="applied">{p.state}</em> : <span>Non postulé</span>}
         {isDue(p) && <em className="range">À relancer</em>}
       </span>
     </button>
@@ -282,10 +282,6 @@ export default function Results({ jobs, prefs, save, ready, grouped }) {
   });
   return (
     <>
-      <p className="hint shortcuts">
-        <kbd>J</kbd> suivante · <kbd>K</kbd> précédente · <kbd>F</kbd> favori ·{" "}
-        <kbd>M</kbd> masquer · <kbd>V</kbd> à vérifier
-      </p>
       <div className="split">
         <div className="listings" ref={list} aria-label="Résultats">
           {sections.map((section) => (
@@ -300,6 +296,10 @@ export default function Results({ jobs, prefs, save, ready, grouped }) {
         </div>
         <Reader j={current} prefs={prefs} update={update} ready={ready} />
       </div>
+      <p className="hint shortcuts">
+        <kbd>J</kbd> suivante · <kbd>K</kbd> précédente · <kbd>F</kbd> favori ·{" "}
+        <kbd>M</kbd> masquer · <kbd>V</kbd> à vérifier
+      </p>
     </>
   );
 }

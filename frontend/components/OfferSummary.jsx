@@ -15,13 +15,6 @@ export function score(rating) {
 
 export default function OfferSummary({ job, compact, children }) {
   const { rating, months = [], levels = [] } = job;
-  const tags = [];
-  for (const raw of job.tags ?? extractTags(job)) {
-    const tag = raw.trim();
-    if (tag && !tags.some((t) => t.toLowerCase() === tag.toLowerCase()))
-      tags.push(tag);
-    if (tags.length === 3) break;
-  }
   const duration = months.length
     ? months[0] + (months.length > 1 ? "–" + months.at(-1) : "") + " mois"
     : "—";
@@ -33,29 +26,53 @@ export default function OfferSummary({ job, compact, children }) {
     ["Niveau", levels.length ? "Bac +" + levels.join(" / +") : null],
   ];
   const title = job.title?.trim() || "—";
+  const grid = (
+    <span className="facts">
+      {facts.map(([label, value]) => (
+        <span key={label}>
+          <span className="fact-label">{label}</span>
+          <strong title={value || undefined}>{value || "—"}</strong>
+        </span>
+      ))}
+    </span>
+  );
+  if (compact) {
+    return (
+      <>
+        <b title={title}>{title}</b>
+        <span className="listing-meta">
+          <span>Entreprise</span>
+          <strong title={job.company}>{job.company || "—"}</strong>
+          <span title="Note employeur">{score(rating)}</span>
+          <span>Lieu</span>
+          <strong title={job.city}>{job.city || "—"}</strong>
+        </span>
+        {grid}
+      </>
+    );
+  }
+  const tags = [];
+  for (const raw of job.tags ?? extractTags(job)) {
+    const tag = raw.trim();
+    if (tag && !tags.some((t) => t.toLowerCase() === tag.toLowerCase()))
+      tags.push(tag);
+    if (tags.length === 3) break;
+  }
   return (
     <>
-      {compact ? <b>{title}</b> : (
-        <section>
-          <h2>
-            {job.archived ? <em>Archivée</em> : job.fresh && <em className="new">Nouvelle</em>}
-            {title}
-          </h2>
-          {children}
-        </section>
-      )}
+      <section>
+        <h2>
+          {job.archived ? <em>Archivée</em> : job.fresh && <em className="new">Nouvelle</em>}
+          {title}
+        </h2>
+        {children}
+      </section>
       <span className="offer-meta">
-        <strong>{job.company || "—"}</strong> · {job.city || "—"} ·{" "}
-        <span aria-label="Note employeur">{score(rating)}</span>
+        <strong>{job.company || "—"}</strong>
+        {job.city && ` · ${job.city}`}
+        {rating && <span aria-label="Note employeur"> · {score(rating)}</span>}
       </span>
-      <span className="facts">
-        {facts.map(([label, value]) => (
-          <span key={label}>
-            <span className="fact-label">{label}</span>
-            <strong>{value || "—"}</strong>
-          </span>
-        ))}
-      </span>
+      {grid}
       <span className="tags">
         {tags.length ? tags.map((tag) => (
           <em className="topic" key={tag}>{tag}</em>
@@ -64,7 +81,7 @@ export default function OfferSummary({ job, compact, children }) {
       <span className="publication">
         {job.source || "—"} · Publié le {job.date || "—"}
       </span>
-      {!compact && <OfferDetails job={job} />}
+      <OfferDetails job={job} />
     </>
   );
 }
