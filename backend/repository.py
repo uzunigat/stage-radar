@@ -2,9 +2,9 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import closing
 from pathlib import Path
-import datetime, json, re, sqlite3
+import datetime, html, json, sqlite3
 from . import providers, web_jobs
-from .providers import ACTIVE, eligible, scan
+from .providers import ACTIVE, eligible, displayable, scan
 from .discovery import OPTIONAL, deduplicate
 from .employers import NAMES, specialist, discover, key
 from .ratings import employer_rating
@@ -33,7 +33,7 @@ def refresh_sources(db, sources, companies, progress):
                     if not row.get('body') and previous.get(row['url']):
                         row['body']=previous[row['url']]
             if progress:
-                progress(dict(name=name,count=sum(eligible(j) for j in rows),error=error))
+                progress(dict(name=name,count=sum(displayable(j) for j in rows),error=error))
             db.execute("insert or ignore into feeds values(?, '[]', null, null)",(name,))
             if not error:
                 successful=True
@@ -73,6 +73,8 @@ def data(refresh=False,path=DATABASE,progress=None):
                         dynamic.append((board,kind,company))
                         known.add(board.lower())
             for j in parsed:
+                if name == "JobShift":
+                    j["title"] = html.unescape(j["title"])
                 if name in web_jobs.TRACKED:
                     if error and (datetime.date.today()-datetime.date.fromisoformat(j['checked'])).days>=30:
                         continue
@@ -82,12 +84,8 @@ def data(refresh=False,path=DATABASE,progress=None):
                 else:
                     j['company']=companies.get(name,NAMES.get(name,j['company']))
                 j['cyberEmployer']=specialist(j['company']) or specialist(name)
-                labels=classify(j['title'])
-                if labels and 'Cybersécurité' not in labels and re.search(
-                    r'intégration des exigences de cybersécurité|analyse des alertes soc|réalisation de tests d.intrusion',
-                    j.get('body') or '',re.I):
-                    labels['Cybersécurité']=['Mission cyber dans un poste informatique']
-                if labels and eligible(j):
+                labels=classify(j['title'], j.get('body'))
+                if labels and displayable(j):
                     j.update(labels=labels,cat=next(iter(labels)))
                     status[name][2]+=1
                     j['rating']=employer_rating(name)

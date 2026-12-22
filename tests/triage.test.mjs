@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { ageDays, isStale, rank } from "../frontend/sort.mjs";
 import {
   changeState,
+  matchesDuration, includePersonal,
   groupRows,
   isApplied,
   isDue,
@@ -54,4 +55,21 @@ test("application dates and reminders", () => {
   assert.equal(isDue(sent, "2027-01-05"), true);
   assert.equal(isDue({ ...sent, state: "Refusée" }, "2027-02-01"), false);
   assert.equal(isApplied({ state: "À vérifier" }), false);
+});
+
+test("duration groups separate negotiation from unknown and confirmed", () => {
+  const jobs = [{fourMonths:true}, {fourMonths:false}, {negotiation:true}];
+  for (const [choice, indexes] of Object.entries({
+    both:[0,1], confirmed:[0], unknown:[1], negotiation:[2], all:[0,1,2],
+  })) {
+    assert.deepEqual(jobs.filter(j => matchesDuration(j,choice)), indexes.map(i => jobs[i]));
+  }
+});
+
+test("personal offers survive refresh without duplicating live listings", () => {
+  const personal = {url:"https://example.org/job",body:"IAM"};
+  const records = {[personal.url]:{personal,star:false}};
+  const live = {...personal,body:"SOC"};
+  assert.deepEqual(includePersonal([live],records),[live]);
+  assert.deepEqual(includePersonal([],records),[personal]);
 });

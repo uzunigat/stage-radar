@@ -57,7 +57,8 @@ export default function RefreshStatus({
                   </b>
                   <p>
                     {jobs.filter((j) => j.fourMonths).length} compatibles avec 4
-                    mois · {jobs.filter((j) => !j.fourMonths).length} sans durée
+                    mois · {jobs.filter((j) => j.negotiation).length} à négocier
+                    · {jobs.filter((j) => !j.fourMonths && !j.negotiation).length} sans durée
                     détectée · {duplicates} doublons écartés · {shown} affichées
                   </p>
                   <p>

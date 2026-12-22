@@ -57,3 +57,17 @@ export function neighbour(jobs, job, expanded, grouped) {
   );
   return rest[Math.min(Math.max(at, 0), rest.length - 1)]?.job.url || "";
 }
+
+export function matchesDuration(job, choice) {
+  if (choice === "all") return true;
+  if (job.negotiation) return choice === "negotiation";
+  if (job.uncertain) return choice === "both";
+  return choice === "both" || choice === (job.fourMonths ? "confirmed" : "unknown");
+}
+
+export function includePersonal(jobs, records) {
+  const known = new Set(jobs.map((job) => job.url));
+  return jobs.concat(Object.values(records)
+    .map((record) => record?.personal)
+    .filter((job) => job && !known.has(job.url)));
+}

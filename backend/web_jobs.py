@@ -111,7 +111,8 @@ def search(name,job,clean):
         if expired(raw,meta):
             continue
         title=clean(meta.get('title'))
-        if 'Cybersécurité' not in classify(title):
+        body=clean(html.unescape(meta.get('description') or ''))
+        if 'Cybersécurité' not in classify(title,body):
             continue
         locations=meta.get('jobLocation') or []
         if isinstance(locations,dict):
@@ -129,7 +130,7 @@ def search(name,job,clean):
                 country=country.get('name','')
             city=address.get('addressLocality') or ''
             contract='Intern' if 'INTERN' in str(meta.get('employmentType','')).upper() else ''
-            item=job(name,title,city,url,meta.get('datePosted'),clean(html.unescape(meta.get('description') or '')),contract,country)
+            item=job(name,title,city,url,meta.get('datePosted'),body,contract,country)
             if item:
                 results.append(dict(item,company=company,market=True,source=name.split(' ·')[0]))
                 break

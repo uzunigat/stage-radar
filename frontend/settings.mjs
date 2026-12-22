@@ -21,6 +21,7 @@ function read(key) {
 export function loadSettings() {
   const saved = read("radar-ui");
   return {
+    mapOpen: saved.mapOpen ?? false,
     dark: saved.dark ?? !!read("radar").dark,
     order: saved.order || "recommended",
     filters: { ...DEFAULT_FILTERS, ...saved.filters },

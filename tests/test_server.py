@@ -93,9 +93,9 @@ class TestRadar(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d,patch.object(s,'sources',{'alan':'Ashby'}),patch.object(s,'fetch',return_value=rows):
             events=[]
             result=data(True,d+'/db',events.append)
-            self.assertEqual(events[0]['count'],2)
-            self.assertEqual(result['status']['alan'][2],2)
-            self.assertEqual([j['url'] for j in data(False,d+'/db')['jobs']],['https://example.org/0','https://example.org/2'])
+            self.assertEqual(events[0]['count'],3)
+            self.assertEqual(result['status']['alan'][2],3)
+            self.assertEqual([j['url'] for j in data(False,d+'/db')['jobs'] if not j['negotiation']],['https://example.org/0','https://example.org/2'])
 
     def test_start_date(self):
         for text,expected in [

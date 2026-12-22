@@ -9,33 +9,76 @@ export function extractTags(job) {
   return [...new Set([...topics, ...skills])].slice(0, 12);
 }
 
-export default function OfferSummary({ job, tags }) {
-  const {
-    rating,
-    title,
-    city,
-    source,
-    date,
-    months = [],
-    start,
-    levels = [],
-  } = job;
-  const duration =
-    months.length > 1
-      ? months[0] + " à " + months.at(-1) + " mois"
-      : months.length
-        ? months[0] + " mois"
-        : null;
+export function score(rating) {
+  return rating ? "★ " + rating.stars.toFixed(1).replace(".", ",") + "/5" : "★ —";
+}
+
+export default function OfferSummary({ job, compact, children }) {
+  const { rating, months = [], levels = [] } = job;
+  const tags = [];
+  for (const raw of job.tags ?? extractTags(job)) {
+    const tag = raw.trim();
+    if (tag && !tags.some((t) => t.toLowerCase() === tag.toLowerCase()))
+      tags.push(tag);
+    if (tags.length === 3) break;
+  }
+  const duration = months.length
+    ? months[0] + (months.length > 1 ? "–" + months.at(-1) : "") + " mois"
+    : "—";
+  const note = job.uncertain ? " · À vérifier" : job.negotiation ? " · À négocier" : "";
+  const facts = [
+    ["Durée", duration + note],
+    ["Début", job.start],
+    ["Rémunération", job.pay],
+    ["Niveau", levels.length ? "Bac +" + levels.join(" / +") : null],
+  ];
+  const title = job.title?.trim() || "—";
   return (
     <>
-      <h2>
-        {job.fresh && !job.archived && <em className="new">Nouvelle</em>}
-        {title?.trim() || "Intitulé non précisé"}
-      </h2>
-      <span>
-        {city || "Lieu non précisé"} · {source || "Source non précisée"} ·{" "}
-        {date ? "Publication du " + date : "Publication non datée"}
+      {compact ? <b>{title}</b> : (
+        <section>
+          <h2>
+            {job.archived ? <em>Archivée</em> : job.fresh && <em className="new">Nouvelle</em>}
+            {title}
+          </h2>
+          {children}
+        </section>
+      )}
+      <span className="offer-meta">
+        <strong>{job.company || "—"}</strong> · {job.city || "—"} ·{" "}
+        <span aria-label="Note employeur">{score(rating)}</span>
       </span>
+      <span className="facts">
+        {facts.map(([label, value]) => (
+          <span key={label}>
+            <span className="fact-label">{label}</span>
+            <strong>{value || "—"}</strong>
+          </span>
+        ))}
+      </span>
+      <span className="tags">
+        {tags.length ? tags.map((tag) => (
+          <em className="topic" key={tag}>{tag}</em>
+        )) : "—"}
+      </span>
+      <span className="publication">
+        {job.source || "—"} · Publié le {job.date || "—"}
+      </span>
+      {!compact && <OfferDetails job={job} />}
+    </>
+  );
+}
+
+function OfferDetails({ job }) {
+  const categories = Object.keys(job.labels || {}).join(" / ") || job.cat;
+  const { rating } = job;
+  if (!categories && !job.cyberEmployer && !job.checked && !job.manual && !rating)
+    return null;
+  return (
+    <details className="offer-details">
+      <summary>Détails et sources</summary>
+      {categories && <p>{categories}</p>}
+      {job.cyberEmployer && <p>Employeur cyber</p>}
       {job.checked && (
         <p>
           {job.checkFailed
@@ -65,42 +108,8 @@ export default function OfferSummary({ job, tags }) {
             </a>
             <span>Avis salariés · consulté le {rating.checked}</span>
           </>
-        ) : (
-          <span>Note employeur non disponible</span>
-        )}
+        ) : null}
       </div>
-      <dl className="facts">
-        <div>
-          <dt>Durée</dt>
-          <dd>{duration || "Non précisée"}</dd>
-        </div>
-        <div>
-          <dt>Début prévu</dt>
-          <dd>{start || "Non précisé"}</dd>
-        </div>
-        <div>
-          <dt>Rémunération</dt>
-          <dd>{job.pay || "Non précisée"}</dd>
-        </div>
-        <div>
-          <dt>Niveau</dt>
-          <dd>
-            {levels.length ? "Bac +" + levels.join(" / +") : "Non précisé"}
-          </dd>
-        </div>
-      </dl>
-      <div className="tags">
-        <span>Tags</span>
-        {tags.length ? (
-          tags.map((t) => (
-            <em className="topic" key={t}>
-              {t}
-            </em>
-          ))
-        ) : (
-          <span>Aucun tag détecté</span>
-        )}
-      </div>
-    </>
+    </details>
   );
 }

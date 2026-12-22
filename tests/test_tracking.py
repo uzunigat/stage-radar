@@ -13,11 +13,18 @@ class TestTracking(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def post(self,body,radar='1'):
+    def post(self,body,radar='1',path='/tracking'):
         raw=body if isinstance(body,bytes) else json.dumps(body).encode()
-        handler=Mock(path='/tracking',headers={'X-Radar':radar,'Content-Length':str(len(raw))},rfile=io.BytesIO(raw))
+        handler=Mock(path=path,headers={'X-Radar':radar,'Content-Length':str(len(raw))},rfile=io.BytesIO(raw))
         server.Handler.do_POST(handler)
         return handler
+
+    def test_personal_offer(self):
+        handler=self.post(dict(url=URL,body='Stage 6 mois au SOC'),path='/offer')
+        job=json.loads(handler.reply.call_args.args[0])
+        self.assertTrue(job['negotiation'])
+        self.post(dict(records={URL:dict(personal=job,star=True)}))
+        self.assertEqual(tracking.load()[URL]['personal'],job)
 
     def test_save_and_update(self):
         self.assertEqual(tracking.load(),{})

@@ -31,3 +31,15 @@ SerpApi uses three searches per refresh and may incur charges. Keep credentials 
 The SQLite file `radar.db` stores listings, source status and discovery history. Favorites, notes and application status live in `tracking.db`. Both stay on your computer and are ignored by Git. The browser only keeps display settings and filters, plus the original copy of any favorites imported from an older version.
 
 Refreshes contact external recruitment sites. Company icons may load from employer domains when you browse results. External search links send the displayed search terms to the selected provider when opened.
+
+## City map
+
+**Carte** displays counts for the active tab and filters across metropolitan France, including Corsica. The location selection narrows the results while keeping other cities selectable. The map counts individual offers before employer grouping. Marker opacity and size use a logarithmic scale relative to the busiest city. Zoom with the + and − controls or pinch to distinguish nearby cities.
+
+Coordinates are resolved locally. For multi-location labels the first recognised commune is used. A department in parentheses disambiguates names, otherwise the most populous metropolitan match is used. La Défense has its own approximate point. Listings without a recognised location remain available in the results.
+
+Data retrieved 22 December 2026 under the [Licence Ouverte](https://www.etalab.gouv.fr/licence-ouverte-open-licence-2-0/).
+
+- [API Géo communes](https://geo.api.gouv.fr/communes?fields=nom,centre,population,codeDepartement) supplies metropolitan names, departments and centres in population order in backend/communes.tsv.
+- [IGN Admin Express via Grégoire David](https://github.com/gregoiredavid/france-geojson) supplies simplified department geometries rounded to three decimal places in frontend/departments.json.
+- [Leaflet](https://leafletjs.com/) renders both layers locally. No tile requests or external geocoding are needed.

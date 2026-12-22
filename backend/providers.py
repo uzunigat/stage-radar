@@ -33,10 +33,11 @@ def job(name,title,city,url,date,body='',contract='',country=''):
         return
     if not country and not re.search(fr,fold(city)):
         return
-    labels = classify(title)
-    if not labels:
+    labels = classify(title, body)
+    # SmartRecruiters exposes the description only on its detail endpoint.
+    if not labels and not (sources.get(name)=='SmartRecruiters' and re.search(r'system|infrastructure|identit|securit',t)):
         return
-    cat = next(iter(labels))
+    cat = next(iter(labels), None)
     if not url.startswith('https://'):
         return
     if isinstance(date,(float,int)):
@@ -83,7 +84,8 @@ def fetch(name):
                 if item:
                     detail=get(link)
                     item['body']='\n\n'.join(clean(v.get('text')) for k,v in detail['jobAd']['sections'].items() if k in ('qualifications','jobDescription','additionalInformation') and v)
-                    yield item
+                    if classify(item["title"], item["body"]):
+                        yield item
             offset+=len(page['content'])
             if not page['content'] or offset>=page['totalFound']:
                 break
@@ -92,6 +94,11 @@ def eligible(j):
     j.update(criteria(j['title']+'\n'+j.get('body','')))
     j['fourMonths']=4 in j['months']
     return j['fourMonths'] or (not j['months'] and unspecified(j['title']+'\n'+j.get('body','')))
+
+def displayable(j):
+    compatible = eligible(j)
+    j['negotiation'] = bool(j['months']) and not j['fourMonths']
+    return compatible or j['negotiation']
 
 def scan(name):
     try:

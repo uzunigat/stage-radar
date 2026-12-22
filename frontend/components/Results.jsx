@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from "react";
-import OfferSummary, { extractTags } from "./OfferSummary";
-import { ageDays, isStale } from "../sort.mjs";
+import OfferSummary, { extractTags, score } from "./OfferSummary";
 import {
   APPLIED,
   TO_CHECK,
@@ -12,16 +11,10 @@ import {
   neighbour,
 } from "../triage.mjs";
 function Reader({ j, prefs, update, ready }) {
-  const labels = (j) => j.labels || { [j.cat]: [] };
-  const tags = j.tags ?? extractTags(j);
   const p = prefs[j.url] || {};
   return (
     <article className="reader" id="reader" key={j.url} tabIndex={-1}>
-      <section>
-        <small>
-          {j.archived && "Archivée · "}
-          {Object.keys(labels(j)).join(" / ")} · {j.company}
-        </small>
+      <OfferSummary job={j}>
         <button
           aria-label="Favori"
           title="Favori (F)"
@@ -31,8 +24,7 @@ function Reader({ j, prefs, update, ready }) {
         >
           {p.star ? "★" : "☆"}
         </button>
-      </section>
-      <OfferSummary job={j} tags={tags} />
+      </OfferSummary>
 
       <section>
         <select
@@ -146,44 +138,23 @@ function Logo({ company }) {
     </span>
   );
 }
-function Card({ j, p, nested, pressed, onClick }) {
-  const exact = j.months.length === 1;
+function Company({ j, children }) {
   return (
-    <button
-      className={nested ? "listing nested" : "listing"}
-      aria-pressed={pressed}
-      onClick={onClick}
-    >
-      <span className="company">
-        <Logo company={j.company} />
+    <span className="company">
+      <Logo company={j.company} />
+      <span className="name">
         {j.company}
-        <span className="score">
-          {j.rating
-            ? "★ " + j.rating.stars.toFixed(1).replace(".", ",") + "/5"
-            : "Non notée"}
-        </span>
+        {children}
       </span>
-      <b>{j.title}</b>
-      <span>
-        {j.city} · {j.start || "Début non précisé"}
-      </span>
-      <div className="badges">
-        {j.checked && (
-          <em>{j.checkFailed ? "À revérifier" : "Source relue"}</em>
-        )}
-        {j.manual && <em>Repérée manuellement</em>}
-        {j.cyberEmployer && <em className="fixed">Employeur cyber</em>}
-        {!j.fourMonths ? (
-          <em>
-            {!j.body && !j.archived
-              ? "Durée à vérifier · description absente"
-              : "Durée non précisée"}
-          </em>
-        ) : (
-          <em className={exact ? "fixed" : "range"}>
-            {exact ? "4" : j.months[0] + "–" + j.months.at(-1)} mois
-          </em>
-        )}
+      <span className="score">{score(j.rating)}</span>
+    </span>
+  );
+}
+function Card({ j, p, pressed, onClick }) {
+  return (
+    <button className="listing" aria-pressed={pressed} onClick={onClick}>
+      <OfferSummary job={j} compact />
+      <span className="badges">
         {j.archived ? (
           <em>Archivée</em>
         ) : (
@@ -192,13 +163,39 @@ function Card({ j, p, nested, pressed, onClick }) {
         {p.star && <em className="range">★ Favori</em>}
         {p.state && <em className="applied">{p.state}</em>}
         {isDue(p) && <em className="range">À relancer</em>}
-        {isStale(j) && (
-          <em>Publiée il y a {Math.floor(ageDays(j.date) / 30)} mois</em>
-        )}
-      </div>
-      <span>{(j.tags ?? extractTags(j)).slice(0, 3).join(" · ")}</span>
-      {j.pay && <div>{j.pay}</div>}
+      </span>
     </button>
+  );
+}
+function Group({ rows, open, toggle, card }) {
+  const { job, others } = rows[0];
+  const box = React.useRef(null);
+  if (!others) return card(job);
+  function onToggle() {
+    toggle();
+    // Collapsing a long group would otherwise leave the list far below it.
+    if (open)
+      requestAnimationFrame(() =>
+        box.current?.scrollIntoView({ block: "nearest" }),
+      );
+  }
+  return (
+    <div className="group" role="group" aria-label={job.company} ref={box}>
+      <button className="group-head" aria-expanded={open} onClick={onToggle}>
+        <Company j={job}>
+          <small>{others + 1} offres</small>
+        </Company>
+        <span className="chevron" aria-hidden="true">
+          {open ? "▴" : "▾"}
+        </span>
+      </button>
+      {rows.map((row) => card(row.job))}
+      {!open && (
+        <button className="more" onClick={onToggle}>
+          Afficher {others > 1 ? `les ${others} autres offres` : "l’autre offre"}
+        </button>
+      )}
+    </div>
   );
 }
 const isTyping = (target) =>
@@ -211,6 +208,19 @@ export default function Results({ jobs, prefs, save, ready, grouped }) {
   const find = (url) => jobs.find((j) => j.url === url);
   const current = find(chosen) || find(next) || jobs[0];
   const rows = groupRows(jobs, expanded, grouped);
+  const sections = [];
+  for (const row of rows)
+    if (row.nested) sections.at(-1).push(row);
+    else sections.push([row]);
+  const card = (job) => (
+    <Card
+      key={job.url}
+      j={job}
+      p={prefs[job.url] || {}}
+      pressed={job.url === current.url}
+      onClick={() => choose(job.url)}
+    />
+  );
   const list = React.useRef(null);
   useEffect(() => {
     list.current.scrollTop = 0;
@@ -278,27 +288,14 @@ export default function Results({ jobs, prefs, save, ready, grouped }) {
       </p>
       <div className="split">
         <div className="listings" ref={list} aria-label="Résultats">
-          {rows.map(({ job, key, others, nested }) => (
-            <React.Fragment key={job.url}>
-              <Card
-                j={job}
-                p={prefs[job.url] || {}}
-                nested={nested}
-                pressed={job.url === current.url}
-                onClick={() => choose(job.url)}
-              />
-              {others > 0 && (
-                <button
-                  className="more"
-                  aria-expanded={expanded.has(key)}
-                  onClick={() => toggle(key)}
-                >
-                  {expanded.has(key)
-                    ? "Réduire " + job.company
-                    : `+${others} autre${others > 1 ? "s" : ""} chez ${job.company}`}
-                </button>
-              )}
-            </React.Fragment>
+          {sections.map((section) => (
+            <Group
+              key={section[0].key || section[0].job.url}
+              rows={section}
+              open={expanded.has(section[0].key)}
+              toggle={() => toggle(section[0].key)}
+              card={card}
+            />
           ))}
         </div>
         <Reader j={current} prefs={prefs} update={update} ready={ready} />

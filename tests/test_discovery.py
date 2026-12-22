@@ -8,7 +8,7 @@ class Discovery(unittest.TestCase):
     def test_external(self):
         def fake(url):
             if url==d.DIRECTORY:
-                base=dict(title='Développeur Python',city='Tours',company='Exemple',country_code='FR',contract_label='Stage')
+                base=dict(title='Développeur Python d&#x27;applications',city='Tours',company='Exemple',country_code='FR',contract_label='Stage')
                 return [dict(base,apply_url='https://jobs.lever.co/example/12'),
                         dict(base,apply_url='https://example.org/unknown'),
                         dict(base,apply_url='https://example.org/old',is_expired=True)]
@@ -21,9 +21,13 @@ class Discovery(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder,patch.object(s,'get',side_effect=fake),patch.object(s,'sources',dict.fromkeys(['JobShift','Arbeitnow'],'Multi-employeurs')):
             r=data(True,folder+'/db')
             self.assertFalse(any(v[1] for v in r['status'].values()))
-            self.assertEqual([(j['company'],j['source']) for j in r['jobs']],[('Exemple','JobShift')]*2)
-            self.assertCountEqual([j['fourMonths'] for j in r['jobs']],[True,False])
+            self.assertCountEqual([(j['company'],j['source']) for j in r['jobs']],[('Exemple','JobShift')]*2+[('Autre','Arbeitnow')])
+            self.assertEqual([j['months'] for j in r['jobs'] if j['negotiation']],[[6]])
+            self.assertCountEqual([j['fourMonths'] for j in r['jobs']],[True,False,False])
             self.assertTrue(r['jobs'][0]['market'])
+            for result in (r, data(False, folder+'/db')):
+                titles = {j['title'] for j in result['jobs'] if j['source']=='JobShift'}
+                self.assertEqual(titles, {"Stage • Développeur Python d'applications"})
 
     def test_sources(self):
         with patch.dict(os.environ,FT_CLIENT_ID='test',FT_CLIENT_SECRET='test',SERPAPI_KEY='test'),patch.dict(s.sources,dict.fromkeys(d.OPTIONAL,'Multi-employeurs')):
@@ -78,3 +82,21 @@ class Discovery(unittest.TestCase):
         self.assertTrue(all(4 in j['months'] and 'Cybersécurité' in j['labels'] for j in data['jobs']))
         self.assertEqual(len(with_leads(data,CHECKED)['jobs']),3)
         self.assertFalse(with_leads({'jobs':[]},CHECKED+timedelta(days=30))['jobs'])
+
+    def test_description(self):
+        for title in ['Stage ingénieur systèmes', 'Stage Python']:
+            item=s.job('alan',title,'Paris','https://example.org/a','','Analyse des alertes SOC et gestion IAM')
+            self.assertEqual(item['cat'],'Cybersécurité')
+        self.assertIsNone(s.job('alan','Stage marketing','Paris','https://example.org/a','',
+                                'Nos expertises : SOC, IAM et cybersécurité.'))
+
+    def test_manual(self):
+        from backend.manual import manual_offer
+        url='https://example.org/job'
+        self.assertEqual(manual_offer(dict(url=url))['company'],'example.org')
+        item=manual_offer(dict(url=url,body='Stage 6 mois au sein du SOC'))
+        self.assertTrue(item['negotiation'])
+        self.assertEqual(item['cat'],'Cybersécurité')
+        for link in ['javascript:alert(1)','https:///','https://user:pass@example.org']:
+            with self.assertRaises(ValueError):
+                manual_offer(dict(url=link))

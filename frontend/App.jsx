@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { rank, orders, ageDays, STALE_DAYS } from "./sort.mjs";
 import { fold } from "./text.mjs";
-import { TO_CHECK, isApplied, isDue } from "./triage.mjs";
+import CityMap from "./components/CityMap";
+import { matchesCity } from "./cities.mjs";
+import AddOffer from "./components/AddOffer";
+import { matchesDuration, includePersonal, TO_CHECK, isApplied, isDue } from "./triage.mjs";
 import { DEFAULT_FILTERS, loadSettings, saveSettings } from "./settings.mjs";
 import useOffers from "./useOffers";
 import useTracking from "./useTracking";
@@ -28,7 +31,8 @@ export default function App() {
   const configure = (patch) => setSettings((prev) => ({ ...prev, ...patch }));
   const setFilter = (patch) =>
     setSettings((prev) => ({ ...prev, filters: { ...prev.filters, ...patch } }));
-  const { jobs, status } = data;
+  const { status } = data;
+  const jobs = includePersonal(data.jobs, prefs);
   const failed = Object.values(status).filter((s) => s[1]).length;
   const urls = new Set(jobs.map((j) => j.url));
   const archived = Object.values(prefs)
@@ -40,21 +44,22 @@ export default function App() {
     setFresh(recent);
   };
   const words = fold(query).split(/\s+/);
-  const filtered = [...jobs, ...archived].filter((j) => {
+  const allJobs = [...jobs, ...archived];
+  const nationwide = allJobs.filter((j) => {
     const text = fold(
       [j.title, j.company, j.city, ...Object.keys(labels(j)), j.body].join(" "),
     );
     return (
       (!filters.cyberOnly || j.cyberEmployer) &&
       (!filters.discoveryOnly || j.market) &&
-      (duration === "both" ||
-        (duration === "confirmed" ? j.fourMonths : !j.fourMonths)) &&
+      matchesDuration(j, duration) &&
       matches(j.levels, level) &&
-      (city === "France entière" ||
-        (city === "Île-de-France" ? j.idf : j.city === city)) &&
       words.every((w) => text.includes(w))
     );
   });
+  // Older saved filters can contain a feed label like "Paris, France".
+  const selectedCity = allJobs.find((j) => j.city === city)?.cityName || city;
+  const filtered = nationwide.filter((j) => matchesCity(j, selectedCity));
   // Age only narrows discovery: a favorite or an application never disappears with time.
   const recentEnough = (j) => !age || !(ageDays(j.date) > Number(age));
   const inTab = (j, index) => {
@@ -67,13 +72,11 @@ export default function App() {
       p.hidden,
     ][index];
   };
-  const base = filtered.filter(
-    (j) => inTab(j, tab) && (!fresh || (!j.archived && j.fresh)),
-  );
+  const inView = (j) => inTab(j, tab) && (!fresh || (!j.archived && j.fresh));
+  const inCategory = (j) => category === "Tous" || labels(j)[category];
+  const base = filtered.filter(inView);
   const byCat = (c) => base.filter((j) => c === "Tous" || labels(j)[c]);
-  const totals = filtered.filter(
-    (j) => category === "Tous" || labels(j)[category],
-  );
+  const totals = filtered.filter(inCategory);
   const stats = [
     ["Offres", 0, false],
     ["Nouveautés", 0, true],
@@ -100,9 +103,26 @@ export default function App() {
             <small>FRANCE &nbsp; / &nbsp; TECH</small>
             <h1>Recherche de stages</h1>
           </div>
-          <button className="primary" disabled={busy} onClick={refresh}>
-            {busy ? "Recherche en cours…" : "↻  Actualiser les offres"}
-          </button>
+          <div className="offer-actions">
+            <AddOffer
+              disabled={!tracking.ready || busy}
+              add={(job) => {
+                if (urls.has(job.url)) return false;
+                tracking.save(job.url, {
+                  ...prefs[job.url],
+                  personal: job,
+                  star: true,
+                  hidden: false,
+                });
+                show(1);
+                if (job.negotiation) setFilter({ duration: "negotiation" });
+                return true;
+              }}
+            />
+            <button className="primary" disabled={busy} onClick={refresh}>
+              {busy ? "Recherche en cours…" : "↻  Actualiser les offres"}
+            </button>
+          </div>
         </section>
         <RefreshStatus
           data={data}
@@ -112,7 +132,10 @@ export default function App() {
           failed={failed}
           prefs={prefs}
           shown={visible.length}
-          showOffers={(recent) => show(0, recent)}
+          showOffers={(recent) => {
+            show(0, recent);
+            setFilter({ duration: "all" });
+          }}
         />
         {due > 0 && (
           <p className="due" role="status">
@@ -142,11 +165,20 @@ export default function App() {
           ))}
         </div>
         <Filters
-          filters={filters}
+          filters={{ ...filters, city: selectedCity }}
           setFilter={setFilter}
-          jobs={jobs}
+          jobs={allJobs}
+          mapOpen={settings.mapOpen}
+          toggleMap={() => configure({ mapOpen: !settings.mapOpen })}
           count={(c) => byCat(c).length}
         />
+        {settings.mapOpen && (
+          <CityMap
+            jobs={nationwide.filter((j) => inView(j) && inCategory(j))}
+            city={selectedCity}
+            select={(city) => setFilter({ city })}
+          />
+        )}
         <section>
           <b>
             {visible.length} offre{visible.length !== 1 ? "s" : ""}
@@ -163,6 +195,9 @@ export default function App() {
             ))}
           </select>
         </section>
+        {duration === "negotiation" && (
+          <p className="hint">La durée annoncée ne comprend pas 4 mois. Demandez à l’employeur si une adaptation est possible.</p>
+        )}
         {age && tab === 0 && (
           <p className="hint">
             Les offres sans date de publication restent affichées.
@@ -233,7 +268,7 @@ export default function App() {
           />
         )}
         <Directory data={data} />
-        <External duration={duration} city={city} cat={category} q={query} />
+        <External duration={duration} city={selectedCity} cat={category} q={query} />
         <Sources data={data} />
       </div>
     </main>

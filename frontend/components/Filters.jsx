@@ -5,7 +5,7 @@ const cats = ["Tous", "Informatique", "Cybersécurité", "IA & Data"];
 const extra = ["age", "level", "cyberOnly", "discoveryOnly"];
 const isSet = (filters) => (key) => filters[key] !== DEFAULT_FILTERS[key];
 
-export default function Filters({ filters, setFilter, jobs, count }) {
+export default function Filters({ filters, setFilter, jobs, count, mapOpen, toggleMap }) {
   const { query, city, category, duration, age, level } = filters;
   const active = extra.filter(isSet(filters)).length;
   const cities = new Set([
@@ -13,7 +13,7 @@ export default function Filters({ filters, setFilter, jobs, count }) {
     "Île-de-France",
     // A remembered city stays selectable when its last offer is gone.
     city,
-    ...jobs.map((j) => j.city).sort(),
+    ...jobs.map((j) => j.cityName || j.city).filter(Boolean).sort(),
   ]);
   const checkbox = (key, label) => (
     <label>
@@ -44,6 +44,12 @@ export default function Filters({ filters, setFilter, jobs, count }) {
             <option key={c}>{c}</option>
           ))}
         </select>
+        <button className="map-toggle" aria-pressed={mapOpen} onClick={toggleMap}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16" />
+          </svg>
+          Carte
+        </button>
         <select
           aria-label="Durée du stage"
           value={duration}
@@ -52,6 +58,8 @@ export default function Filters({ filters, setFilter, jobs, count }) {
           <option value="both">4 mois ou durée non précisée</option>
           <option value="confirmed">4 mois compatibles uniquement</option>
           <option value="unknown">Durée non précisée uniquement</option>
+          <option value="negotiation">Durée à négocier</option>
+          <option value="all">Toutes les durées</option>
         </select>
       </section>
       {cats.map((c) => (

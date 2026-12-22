@@ -22,7 +22,31 @@ RULES = {
     }
 }
 
-def classify(title):
+# Prefer concrete tools and duties over company descriptions mentioning cyber.
+CYBER_DUTIES = {
+    'SOC & détection': r'\b(?:siem|edr|dfir|soc(?!\s*(?:[12]\b|2 type)))\b|incident response|threat hunting|security operations cent(?:er|re)',
+    'Audit & pentest': r'pentest|penetration test|audit de securite|red team|tests? d.intrusion',
+    'Gouvernance & risques': r'\b(?:iam|grc|iso 27001)\b|gestion des identites|identity and access management|risques cyber',
+    'Sécurité technique': r'devsecops|appsec|exigences de cybersecurite|gestion des vulnerabilites|securisation des (?:reseaux|systemes)',
+}
+
+def mentions_duty(pattern, text):
+    for match in re.finditer(pattern, text):
+        before = text[max(0, match.start()-85):match.start()].split("\n\n")[-1]
+        after = text[match.end():match.end()+45].split("\n\n")[0]
+        if re.search(r'(?:notre (?:entreprise|groupe|cabinet)|nos (?:expertises|metiers|services)|our company|system.on.chip)', before):
+            continue
+        if re.search(r'(?:intervenons notamment sur|nos expertises)', text[max(0,match.start()-120):match.start()]):
+            continue
+        if before.endswith('#') or re.match(r'\s*(?:,|;|\))', after) and re.search(r'[,;(][^\n]{0,30}$', before):
+            continue
+        if len(text)<180 or re.search(
+            r'mission|vous |tu |stagiaire|stage |particip|contribu|realisa|mise en |analy|alert|surveill|integr|gestion|automat|configur|deploy|deploi|outil|equipe|au sein|projet|develop|amelior|solution|implement|monitor|support|maintain|manage|work |responsib|investigat|detect',
+            before + match[0] + after):
+            return True
+    return False
+
+def classify(title, body=''):
     t = unicodedata.normalize('NFKD',title.lower()).encode('ascii','ignore').decode()
     labels = {group:[label for label,pattern in rules.items() if re.search(pattern,t)]
               for group,rules in RULES.items()}
@@ -31,6 +55,12 @@ def classify(title):
             labels['IA & Data']=['Data']
         elif re.search(r'informatique|\bit\b|infrastructure numerique',t):
             labels['Informatique']=['Informatique générale']
+    if body:
+        description = unicodedata.normalize('NFKD',body.lower()).encode('ascii','ignore').decode()
+        cyber = labels['Cybersécurité']
+        for label, pattern in CYBER_DUTIES.items():
+            if label not in cyber and mentions_duty(pattern, description):
+                cyber.append(label)
     return {k:v for k,v in labels.items() if v}
 
 def criteria(text):
