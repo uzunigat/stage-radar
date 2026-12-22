@@ -28,6 +28,6 @@ SerpApi uses three searches per refresh and may incur charges. Keep credentials 
 
 ## Privacy
 
-The SQLite file `radar.db` stores listings, source status and discovery history. Favorites, notes and application status live in browser local storage. Use the same browser profile and localhost address to retain them. Clearing site data removes those records.
+The SQLite file `radar.db` stores listings, source status and discovery history. Favorites, notes and application status live in `tracking.db`. Both stay on your computer and are ignored by Git. The browser only keeps display settings and filters, plus the original copy of any favorites imported from an older version.
 
 Refreshes contact external recruitment sites. Company icons may load from employer domains when you browse results. External search links send the displayed search terms to the selected provider when opened.

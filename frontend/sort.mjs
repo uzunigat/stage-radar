@@ -72,7 +72,16 @@ export function priority(job) {
   return job.labels?.["Cybersécurité"] || job.cat === "Cybersécurité" ? 1 : 2;
 }
 
-export function rank(rows, order) {
+export const STALE_DAYS = 90;
+export function ageDays(date, now = new Date()) {
+  const published = Date.parse(date || "");
+  return Number.isNaN(published)
+    ? null
+    : Math.floor((now - published) / 86400000);
+}
+export const isStale = (job, now) => ageDays(job.date, now) > STALE_DAYS;
+
+export function rank(rows, order, now = new Date()) {
   const sorted = [...rows].sort(compare(order));
   if (order !== "recommended" && order !== "diverse") return sorted;
   const counts = new Map();
@@ -80,7 +89,8 @@ export function rank(rows, order) {
     .map((job) => {
       const tier =
         (job.months.length ? 0 : 3) +
-        (order === "recommended" ? priority(job) : 0);
+        (order === "recommended" ? priority(job) : 0) +
+        (isStale(job, now) ? 6 : 0);
       const key = tier + job.company.toLowerCase().replace(/\W/g, "");
       const position = counts.get(key) || 0;
       counts.set(key, position + 1);

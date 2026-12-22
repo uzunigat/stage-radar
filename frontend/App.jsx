@@ -1,84 +1,76 @@
-import React, { useState } from "react";
-import { rank, orders } from "./sort.mjs";
+import React, { useState, useEffect } from "react";
+import { rank, orders, ageDays, STALE_DAYS } from "./sort.mjs";
 import { fold } from "./text.mjs";
+import { TO_CHECK, isApplied, isDue } from "./triage.mjs";
+import { DEFAULT_FILTERS, loadSettings, saveSettings } from "./settings.mjs";
 import useOffers from "./useOffers";
+import useTracking from "./useTracking";
 import Directory from "./components/Directory";
 import External from "./components/External";
+import Filters from "./components/Filters";
 import Results from "./components/Results";
 import Sources from "./components/Sources";
 import RefreshStatus from "./components/RefreshStatus";
-const cats = ["Tous", "Informatique", "Cybersécurité", "IA & Data"];
+const labels = (j) => j.labels || { [j.cat]: [] };
+const matches = (values = [], choice) =>
+  !choice ||
+  (choice === "?" ? !values.length : values.includes(Number(choice)));
 export default function App() {
   const { data, busy, error, events, refresh } = useOffers();
-  const [query, setQuery] = useState(""),
-    [city, setCity] = useState("France entière"),
-    [category, setCategory] = useState("Tous"),
-    [tab, setTab] = useState(0);
-  const [prefs, setPrefs] = useState(() =>
-    JSON.parse(localStorage.radar || "{}"),
-  );
-  function save(key, value) {
-    const next = { ...prefs, [key]: value };
-    localStorage.radar = JSON.stringify(next);
-    setPrefs(next);
-  }
+  const tracking = useTracking();
+  const prefs = tracking.records;
+  const [settings, setSettings] = useState(loadSettings);
+  const { dark, order, filters } = settings;
+  const { query, city, category, duration, age, level } = filters;
+  const [tab, setTab] = useState(0),
+    [fresh, setFresh] = useState(false);
+  useEffect(() => saveSettings(settings), [settings]);
+  const configure = (patch) => setSettings((prev) => ({ ...prev, ...patch }));
+  const setFilter = (patch) =>
+    setSettings((prev) => ({ ...prev, filters: { ...prev.filters, ...patch } }));
   const { jobs, status } = data;
   const failed = Object.values(status).filter((s) => s[1]).length;
+  const urls = new Set(jobs.map((j) => j.url));
   const archived = Object.values(prefs)
-    .filter((p) => p?.snapshot && !jobs.some((j) => j.url === p.snapshot.url))
+    .filter((p) => p?.snapshot && !urls.has(p.snapshot.url))
     .map((p) => ({ ...p.snapshot, archived: true }));
-  const labels = (j) => j.labels || { [j.cat]: [] };
-  const [level, setLevel] = useState(""),
-    [fresh, setFresh] = useState(false);
-  const matches = (values = [], choice) =>
-    !choice ||
-    (choice === "?" ? !values.length : values.includes(Number(choice)));
-  const reset = () => {
-    setDuration("both");
-    setCyberOnly(false);
-    setDiscoveryOnly(false);
-    setQuery("");
-    setCity("France entière");
-    setCategory("Tous");
-    setLevel("");
-    setFresh(false);
+  const show = (index, recent = false) => {
+    setFilter(DEFAULT_FILTERS);
+    setTab(index);
+    setFresh(recent);
   };
-  const [duration, setDuration] = useState("both");
-  const [cyberOnly, setCyberOnly] = useState(false);
-  const [discoveryOnly, setDiscoveryOnly] = useState(false);
+  const words = fold(query).split(/\s+/);
   const filtered = [...jobs, ...archived].filter((j) => {
+    const text = fold(
+      [j.title, j.company, j.city, ...Object.keys(labels(j)), j.body].join(" "),
+    );
     return (
-      (!cyberOnly || j.cyberEmployer) &&
-      (!discoveryOnly || j.market) &&
+      (!filters.cyberOnly || j.cyberEmployer) &&
+      (!filters.discoveryOnly || j.market) &&
       (duration === "both" ||
         (duration === "confirmed" ? j.fourMonths : !j.fourMonths)) &&
       matches(j.levels, level) &&
       (city === "France entière" ||
         (city === "Île-de-France" ? j.idf : j.city === city)) &&
-      fold(query)
-        .split(/\s+/)
-        .every((w) =>
-          fold(
-            [
-              j.title,
-              j.company,
-              j.city,
-              ...Object.keys(labels(j)),
-              j.body,
-            ].join(" "),
-          ).includes(w),
-        )
+      words.every((w) => text.includes(w))
     );
   });
+  // Age only narrows discovery: a favorite or an application never disappears with time.
+  const recentEnough = (j) => !age || !(ageDays(j.date) > Number(age));
   const inTab = (j, index) => {
     const p = prefs[j.url] || {};
-    return [!j.archived && !p.hidden, p.star, p.state, p.hidden][index];
+    return [
+      !j.archived && !p.hidden && recentEnough(j),
+      p.star,
+      p.state === TO_CHECK,
+      isApplied(p),
+      p.hidden,
+    ][index];
   };
   const base = filtered.filter(
     (j) => inTab(j, tab) && (!fresh || (!j.archived && j.fresh)),
   );
   const byCat = (c) => base.filter((j) => c === "Tous" || labels(j)[c]);
-  const selected = byCat(category);
   const totals = filtered.filter(
     (j) => category === "Tous" || labels(j)[category],
   );
@@ -86,23 +78,21 @@ export default function App() {
     ["Offres", 0, false],
     ["Nouveautés", 0, true],
     ["Favoris", 1, false],
-    ["Candidatures", 2, false],
-    ["Masquées", 3, false],
+    [TO_CHECK, 2, false],
+    ["Candidatures", 3, false],
+    ["Masquées", 4, false],
   ];
-  const [order, setOrder] = useState("recommended");
-  const visible = rank(selected, order);
-  const cyberMatches = jobs.filter(
-    (j) => j.fourMonths && labels(j)["Cybersécurité"] && !prefs[j.url]?.hidden,
-  );
+  const visible = rank(byCat(category), order);
+  const due = Object.values(prefs).filter((p) => isDue(p)).length;
   return (
-    <main className={prefs.dark ? "dark" : ""}>
+    <main className={dark ? "dark" : ""}>
       <div className="wrap">
         <header>
           <strong>
             <i /> StageRadar
           </strong>
-          <button onClick={() => save("dark", !prefs.dark)}>
-            {prefs.dark ? "☀ Clair" : "☾ Sombre"}
+          <button onClick={() => configure({ dark: !dark })}>
+            {dark ? "☀ Clair" : "☾ Sombre"}
           </button>
         </header>
         <section>
@@ -122,12 +112,14 @@ export default function App() {
           failed={failed}
           prefs={prefs}
           shown={visible.length}
-          showOffers={(recent) => {
-            reset();
-            setTab(0);
-            setFresh(recent);
-          }}
+          showOffers={(recent) => show(0, recent)}
         />
+        {due > 0 && (
+          <p className="due" role="status">
+            {due} relance{due > 1 ? "s" : ""} à faire.{" "}
+            <button onClick={() => show(3)}>Voir les candidatures</button>
+          </p>
+        )}
         <div className="stats">
           {stats.map(([label, index, recent]) => (
             <button
@@ -149,96 +141,12 @@ export default function App() {
             </button>
           ))}
         </div>
-        <section className="search">
-          <input
-            type="search"
-            aria-label="Recherche"
-            placeholder="Poste, entreprise, compétence…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <select
-            aria-label="Lieu"
-            value={city}
-            onChange={(e) => setCity(e.target.value)}
-          >
-            {[
-              ...new Set([
-                "France entière",
-                "Île-de-France",
-                ...jobs.map((j) => j.city).sort(),
-              ]),
-            ].map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </section>
-        {cyberMatches.length > 0 && (
-          <button
-            className="chip"
-            onClick={() => {
-              reset();
-              setTab(0);
-              setCategory("Cybersécurité");
-              setDuration("confirmed");
-              setOrder("recommended");
-            }}
-          >
-            Cybersécurité · 4 mois possibles ({cyberMatches.length})
-          </button>
-        )}
-        {cats.map((c) => (
-          <button
-            key={c}
-            className={category === c ? "chip active" : "chip"}
-            onClick={() => {
-              setCategory(c);
-            }}
-          >
-            {c} · {byCat(c).length}
-          </button>
-        ))}
-        <div className="criteria">
-          <select
-            aria-label="Durée du stage"
-            value={duration}
-            onChange={(e) => setDuration(e.target.value)}
-          >
-            <option value="both">4 mois ou durée non précisée</option>
-            <option value="confirmed">4 mois compatibles uniquement</option>
-            <option value="unknown">Durée non précisée uniquement</option>
-          </select>
-          <label>
-            <input
-              type="checkbox"
-              checked={cyberOnly}
-              onChange={(e) => setCyberOnly(e.target.checked)}
-            />
-            Employeurs spécialisés en cyber uniquement
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={discoveryOnly}
-              onChange={(e) => setDiscoveryOnly(e.target.checked)}
-            />
-            Multi-employeurs uniquement
-          </label>
-          <select
-            aria-label="Niveau mentionné"
-            value={level}
-            onChange={(e) => setLevel(e.target.value)}
-          >
-            <option value="">Tous niveaux</option>
-            {[2, 3, 4, 5].map((n) => (
-              <option key={n} value={n}>
-                Bac +{n}
-              </option>
-            ))}
-            <option value="?">Niveau non détecté</option>
-          </select>
-          <button onClick={reset}>Réinitialiser</button>
-        </div>
+        <Filters
+          filters={filters}
+          setFilter={setFilter}
+          jobs={jobs}
+          count={(c) => byCat(c).length}
+        />
         <section>
           <b>
             {visible.length} offre{visible.length !== 1 ? "s" : ""}
@@ -246,7 +154,7 @@ export default function App() {
           <select
             aria-label="Trier les offres"
             value={order}
-            onChange={(e) => setOrder(e.target.value)}
+            onChange={(e) => configure({ order: e.target.value })}
           >
             {Object.entries(orders).map(([k, v]) => (
               <option value={k} key={k}>
@@ -255,6 +163,16 @@ export default function App() {
             ))}
           </select>
         </section>
+        {age && tab === 0 && (
+          <p className="hint">
+            Les offres sans date de publication restent affichées.
+          </p>
+        )}
+        {(order === "recommended" || order === "diverse") && (
+          <p className="hint">
+            Offres de plus de {STALE_DAYS} jours en fin de liste.
+          </p>
+        )}
         {order === "pay" && (
           <p className="hint">
             Minimum mensuel annoncé, sans conversion brut/net. Autres montants
@@ -269,6 +187,13 @@ export default function App() {
         )}
         {error && (
           <p role="alert">Serveur inaccessible. Relancez npm run dev.</p>
+        )}
+        {tracking.error && (
+          <p role="alert">
+            {tracking.ready
+              ? "Suivi non enregistré. Nouvel essai automatique, gardez cette page ouverte."
+              : "Suivi inaccessible. Relancez npm run dev, puis rechargez la page."}
+          </p>
         )}
         {!busy && failed > 0 && (
           <p role="alert">
@@ -287,12 +212,7 @@ export default function App() {
                   : "Aucune offre enregistrée"}
             </h2>
             {jobs.length ? (
-              <button
-                onClick={() => {
-                  reset();
-                  setTab(0);
-                }}
-              >
+              <button onClick={() => show(0)}>
                 Voir les stages en France
               </button>
             ) : (
@@ -304,7 +224,13 @@ export default function App() {
           </article>
         )}
         {visible.length > 0 && (
-          <Results jobs={visible} prefs={prefs} save={save} />
+          <Results
+            jobs={visible}
+            prefs={prefs}
+            save={tracking.save}
+            ready={tracking.ready}
+            grouped={tab === 0}
+          />
         )}
         <Directory data={data} />
         <External duration={duration} city={city} cat={category} q={query} />
