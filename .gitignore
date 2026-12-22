@@ -1,0 +1,25 @@
+# Local data and credentials
+*.db
+*.db-*
+*.sqlite*
+*.db.*
+.env
+.env.*
+*.pem
+*.key
+.npmrc
+
+# Dependencies and generated files
+node_modules/
+/app.js
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+coverage/
+*.log
+
+# Local editor and OS files
+.DS_Store
+.vscode/
+.idea/
