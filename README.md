@@ -2,6 +2,8 @@
 
 Find cybersecurity, software and AI internships across France. Compare listings, save favorites and track applications in a local, French-language dashboard.
 
+![StageRadar dashboard showing cybersecurity internships and details for a selected SOC analyst role](docs/stage-radar.png)
+
 ## Run it
 
 You need **Node.js 20+** with npm and **Python 3.10+** available as `python3`. The default search works without API keys.
